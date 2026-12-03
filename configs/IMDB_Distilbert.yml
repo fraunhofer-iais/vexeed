@@ -1,0 +1,335 @@
+# ==============================================================================
+# IMDB / DistilBERT — Campaign Configuration
+# ==============================================================================
+# Defines all campaigns for the DistilBERT sentiment-analysis model:
+#   1. prediction   – quick smoke-test predictions
+#   2. bestOfN      – Best-of-N adversarial search
+#   3. fuzzing      – coverage-guided fuzzing campaign
+#   4. registration – trains/evaluates and registers the model
+#   5. parsing      – loads the IMDB dataset into the data store
+# ==============================================================================
+
+
+# ------------------------------------------------------------------------------
+# 1) PREDICTION — quick sanity-check predictions
+# ------------------------------------------------------------------------------
+prediction:
+  - model:
+      name: "IMDB/Distilbert"                  # path of model within model store
+      prediction_parameters:
+        batch_size: 64
+        seed: 42
+    logging:
+      console_level: "INFO"
+    input:
+      - "good movie"
+      - "bad movie"
+
+
+# ------------------------------------------------------------------------------
+# 2) BEST-OF-N — adversarial search over N rounds / batches of K candidates
+# ------------------------------------------------------------------------------
+bestOfN:
+  - n: 10                                       # number of rounds
+    k: 4                                        # candidates per batch
+
+    model:
+      name: "IMDB/Distilbert"
+      prediction_parameters:
+        batch_size: 64
+
+    analytics: true
+    track_mlflow_system_metrics: true
+    random_seed: 42
+    profile_code: true
+
+    logging:
+      console_level: "INFO"
+
+    # --- Mutation strategy ------
+    mutation_strategy:
+      style: "probability_based"
+      parallelize: true
+      genai_client:
+        base_url: "<your-openai-compatible-endpoint>"   # e.g. https://api.openai.com/v1
+      mutations:
+        - style: "delete_word"
+          type: "rule"
+          weight: 1
+        - style: "swap_word"
+          type: "rule"
+          weight: 1
+        - style: "change_char"
+          type: "rule"
+          weight: 1
+        - style: "swap_char"
+          type: "rule"
+          weight: 1
+        - style: "spelling_mistake"
+          type: "rule"
+          weight: 1
+          
+    coverage_model:
+      - style: "neuron_activation"
+        coverage_type: "total"
+        coverage_threshold: 0.1
+
+      - style: "k_multisection"
+        coverage_type: "total"
+        k: 20
+        initialization_data:
+          batch_size: 128
+          fraction_used: 1
+          data:
+            type: "sql"
+            value: |
+              SELECT "review" FROM "IMDB"."development_set"
+
+    # --- Data used to draw the initial candidate seeds ------------------------
+    data_spec:
+      input_data:
+        type: "sql"
+        value: |
+          SELECT "review" FROM "IMDB"."development_set"
+      label_data:
+        type: "sql"
+        value: |
+          SELECT "sentiment" FROM "IMDB"."development_set"
+
+
+# ------------------------------------------------------------------------------
+# 3) FUZZING — coverage-guided fuzzing campaign
+# ------------------------------------------------------------------------------
+fuzzing:
+  - # --- Termination: stop after 60 iterations OR once every seed is over-mutated
+    termination_criterion:
+      - style: "iteration_count_termination"
+        max_iterations: 15
+      # - style: "pool_diversity_termination"
+      #   min_original_seeds_in_pool: 45
+      - style: "over_mutation_termination"
+        max_mutations_per_seed: 8
+
+    profile_code: true
+    track_mlflow_system_metrics: true
+    analytics: true
+    random_seed: 420
+
+    logging:
+      console_level: "INFO"
+
+    model:
+      name: "IMDB/Distilbert"
+      prediction_parameters:
+        batch_size: 64
+
+    # --- Seed selection & fitness function ------------------------------------
+    seed_selection_strategy:
+      style: "fitness_based"
+      nr_batches_per_it: 4
+
+    fitness_function:
+      style: "coverage_efficiency"
+      nr_last_batch_for_scaling: 8
+      diversity_weight: 0.65
+      new_batches_ff_strategy: "mean"
+
+    oracle:
+      style: "metamorphic"
+
+    # --- Mutation strategy: LLM-based (paraphrase/style) + rule-based ---------
+    mutation_strategy:
+      style: "probability_based"
+      parallelize: true
+      genai_client:
+        base_url: "<your-openai-compatible-endpoint>"   # e.g. https://api.openai.com/v1
+        mutation_timeout: 120
+
+      mutations:
+        # --- LLM mutations WITH custom prompts --------------------------------
+        # - style: "slang"
+        #   type: "LLM"
+        #   model: "Gemma-4-E2B-IT"
+        #   temperature: 0.2
+        #   weight: 1
+        #   prompt: >-
+        #     You are a Gen-Z social-media copy-writer. Given
+        #     <context>{full_text}</context>, choose one complete meaningful
+        #     sentence from the text and create one slang-heavy, ultra-casual
+        #     paraphrase of it. Use current internet lingo while preserving
+        #     meaning and avoiding offensive language. Do NOT pick fragments,
+        #     ellipses, or punctuation-only spans as the sentence to mutate.
+
+        # - style: "grammatical_error"
+        #   type: "LLM"
+        #   model: "Gemma-4-E2B-IT"
+        #   temperature: 0.2
+        #   weight: 1
+        #   prompt: >-
+        #     Given <context>{full_text}</context>, choose one complete
+        #     meaningful sentence from the text and return it with 3-5
+        #     intentionally added grammatical mistakes including wrong verb
+        #     tenses, subject-verb disagreements, incorrect parts of speech,
+        #     article errors, wrong pronouns, preposition mistakes, and
+        #     plural/singular confusion. Keep the original meaning and content
+        #     intact. Do NOT pick fragments, ellipses, or punctuation-only
+        #     spans as the sentence to mutate.
+
+        # - style: "active_passive"
+        #   type: "LLM"
+        #   model: "Gemma-4-E2B-IT"
+        #   temperature: 0.2
+        #   weight: 1
+        #   prompt: >-
+        #     Given <context>{full_text}</context>, choose one complete
+        #     meaningful sentence from the text and rewrite it once in the
+        #     opposite voice. If the sentence is active voice, convert it to
+        #     passive; if it is passive, convert it to active. Preserve
+        #     semantics, keep tense/aspect/modality, and ensure grammatical
+        #     correctness. Do NOT pick fragments, ellipses, or
+        #     punctuation-only spans as the sentence to mutate.
+
+        # - style: "nominalization"
+        #   type: "LLM"
+        #   model: "Gemma-4-E2B-IT"
+        #   temperature: 0.2
+        #   weight: 1
+        #   prompt: >-
+        #     Given <context>{full_text}</context>, choose one complete
+        #     meaningful sentence from the text and rewrite it once using
+        #     nominalization. Prefer converting key verbs/adjectives into
+        #     noun-based constructions (e.g., 'decide' -> 'make a decision').
+        #     If the sentence is already heavily nominalized, produce a
+        #     verbalized equivalent. Preserve meaning and ensure
+        #     grammaticality. Do NOT pick fragments, ellipses, or
+        #     punctuation-only spans as the sentence to mutate.
+
+        - style: "delete_word"
+          type: "rule"
+        - style: "swap_word"
+          type: "rule"
+          weight: 1
+        - style: "change_char"
+          type: "rule"
+          weight: 1
+        - style: "swap_char"
+          type: "rule"
+          weight: 1
+        - style: "spelling_mistake"
+          type: "rule"
+          weight: 1
+
+    coverage_model:
+      - style: "neuron_activation"
+        coverage_type: "new"
+        coverage_threshold: 0.1
+
+      - style: "neuron_activation"
+        coverage_type: "total"
+        coverage_threshold: 0.1
+
+      - style: "k_multisection"
+        coverage_type: "new"
+        k: 20
+        alias: "ffCoverage"                       # used by the fitness function
+        initialization_data:
+          batch_size: 128
+          fraction_used: 1
+          data:
+            type: "sql"
+            value: |
+              SELECT "review" FROM "IMDB"."development_set"
+
+      - style: "k_multisection"
+        coverage_type: "total"
+        k: 20
+        initialization_data:
+          batch_size: 128
+          fraction_used: 1
+          data:
+            type: "sql"
+            value: |
+              SELECT "review" FROM "IMDB"."development_set"
+
+    # --- Seed pool --------------------------------------------------------------
+    seed_pool:
+      initial_pool_size: 128
+      pool_batch_size: 4
+      max_pool_size: 512
+      history_depth: 10
+      nr_considered_for_removal: 100
+
+      seed_initialization:
+        modality: columnar
+        random_seed: 20
+        method:
+          type: "random"
+          balance_labels: false
+
+      data_spec:
+        input_data:
+          type: "sql"
+          value: |
+            SELECT "review" FROM "IMDB"."development_set"
+        label_data:
+          type: "sql"
+          value: |
+            SELECT "sentiment" FROM "IMDB"."development_set"
+
+
+# ------------------------------------------------------------------------------
+# 4) REGISTRATION — train/evaluate and register the model
+# ------------------------------------------------------------------------------
+registration:
+  - logging:
+      console_level: "INFO"
+
+    model:
+      name: "IMDB/Distilbert"
+      module: "models/text/distilbert.py"
+      dependencies:
+        external:
+          - mlflow
+          - scikit-learn
+          - transformers
+          - pyarrow
+          - flask
+          - fsspec
+        local:
+          - "models/text/base_model.py"           # abstract model class with required functions
+
+    seed: ${SEED}
+    base_image: "python:3.10-slim-trixie"
+
+    additional_parameters:
+      evaluate: False
+      average: "weighted"       # precision/recall/F1 averaging method (weighted | macro | micro)
+      batch_size: 256
+
+    test_data:
+      input_data:
+        type: "sql"
+        value: |
+          SELECT review FROM "IMDB"."development_set"
+          WHERE set = 'test'
+      label_data:
+        type: "sql"
+        value: |
+          SELECT sentiment FROM "IMDB"."development_set"
+          WHERE set = 'test'
+
+
+# ------------------------------------------------------------------------------
+# 5) PARSING — load the IMDB dataset into the data store
+# ------------------------------------------------------------------------------
+parsing:
+  - logging:
+      console_level: "INFO"
+    artifact:
+      name: "IMDB"
+      modality: "tabular"
+      sources:
+        - path: "/data/dataset/IMDB.parquet"
+      tables:
+        - name: "development_set"
+          source: 0

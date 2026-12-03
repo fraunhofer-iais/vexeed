@@ -1,0 +1,35 @@
+# ==============================================================================
+# docker/readonly_volumes.example
+# ==============================================================================
+# This is an example configuration file for mounting host directories or files
+# into the fuzz-app container as READ-ONLY volumes.
+#
+# To enable these mounts, rename this file to `readonly_volumes` by removing
+# the `.example` suffix. The active file must be located at:
+#   docker/readonly_volumes
+#
+# If you leave the `.example` suffix in place, ./start.sh will not use this
+# file.
+#
+# When ./start.sh runs, it reads each entry here and injects it into
+# docker-compose.generated.yml under services.fuzz-app.volumes as:
+#   - <host_path>:<container_path>:ro
+#
+# SYNTAX RULES:
+# 1. Custom container target:
+#      /absolute/host/path:/container/target/path
+# 2. Identical container target (mounts at identical absolute path):
+#      /absolute/host/path
+# 3. Lines starting with '#' and blank lines are ignored.
+#
+# EXAMPLES:
+# ------------------------------------------------------------------------------
+# Mount a dataset into /data/dataset in the app container:
+# /path/to/datasets/imdb:/data/dataset
+#
+# Mount pretrained model weights or cache into /models:
+# /Users/name/dev/models:/models
+#
+# Mount an extra config directory:
+# /Users/name/dev/extra_configs:/app/config/extra
+# ==============================================================================

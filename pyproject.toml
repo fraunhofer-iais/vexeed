@@ -1,0 +1,181 @@
+# ==============================================================================
+# VEXEED
+# ------------------------------------------------------------------------------
+# Coverage-guided, mutation-based testing framework for machine-learning
+# models. Mutates seed inputs, runs models in isolated Docker containers,
+# measures internal activation coverage, and records unexpected prediction
+# changes as defects — with full experiment tracking via MLflow and results
+# review via a Streamlit dashboard.
+# ==============================================================================
+
+[project]
+name = "vexeed"
+version = "0.1.0"
+description = "Coverage-guided, mutation-based testing framework for machine-learning models."
+readme = "README.md"
+requires-python = ">=3.10"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+
+dependencies = [
+    "colorlog>=6.9.0",
+    "debugpy>=1.8.17",
+    "duckdb>=1.4.1",
+    "fastparquet>=2024.11.0",
+    "griffe-pydantic>=1.3.1",
+    "kaleido>=1.1.0",
+    "matplotlib>=3.10.6",
+    "minio>=7.2.18",
+    "mkdocs-autorefs>=1.4.4",
+    "mkdocs-gen-files>=0.6.1",
+    "mkdocs-glightbox>=0.5.2",
+    "mkdocs-literate-nav>=0.6.3",
+    "mkdocs-material>=9.6.21",
+    "mkdocs-section-index>=0.3.11",
+    "mkdocstrings[python]>=0.30.1",
+    "mlflow>=3.4.0",
+    "nbformat>=5.10.4",
+    "nlpaug>=1.1.11",
+    "nltk>=3.9.2",
+    "nvidia-ml-py>=13.580.82",
+    "openai>=2.2.0",
+    "openpyxl>=3.1.5",
+    "opentsne>=1.0.2",
+    "pandas>=2.3.3",
+    "plotly>=6.3.1",
+    "psycopg2-binary>=2.9.10",
+    "pyarrow>=21.0.0",
+    "pydantic>=2.12.0",
+    "pydeps>=3.0.1",
+    "pyfiglet>=1.0.4",
+    "pygwalker>=0.4.9.15",
+    "pytest>=8.4.2",
+    "python-dotenv>=1.1.1",
+    "pyyaml>=6.0.3",
+    "questionary>=2.1.1",
+    "requests==2.31.0",
+    "schema>=0.7.7",
+    "scikit-learn>=1.7.2",
+    "scikit-learn-extra>=0.3.0",
+    "scipy>=1.15.3",
+    "sentence-transformers>=5.1.1",
+    "sentencepiece>=0.2.1",
+    "shap>=0.48.0",
+    "snakeviz>=2.2.2",
+    "spacy>=3.8.11",
+    "sql-metadata>=2.17.0",
+    "sqlalchemy>=2.0.43",
+    "statsmodels>=0.14.6",
+    "streamlit>=1.50.0",
+    "streamlit-tags>=1.2.8",
+    "tqdm>=4.67.1",
+    "transformers>=4.57.0",
+    "umap-learn>=0.5.9.post2",
+    "urllib3>=2.5.0",
+    "zstandard>=0.25.0",
+]
+
+# ------------------------------------------------------------------------------
+# PyTorch build — select exactly one extra: cpu | cu126 | cu129 | cu130.
+# start.sh picks it automatically from the host GPU and driver (FUZZ_TORCH_VARIANT);
+# model containers then install the same torch version from the same index
+# (src/vexeed/infrastructure/torch_index.py). Lower bounds only, so `uv lock`
+# resolves the newest release available on each index.
+#   cpu   : no GPU
+#   cu126 : GPUs sm_50 - sm_90 (Maxwell .. Hopper), driver >= 525
+#   cu129 : GPUs sm_75 - sm_120 (Turing .. Blackwell), driver < 580
+#   cu130 : GPUs sm_75 - sm_120 (Turing .. Blackwell), driver >= 580
+# ------------------------------------------------------------------------------
+[project.optional-dependencies]
+cpu = ["torch>=2.7.1", "torchvision>=0.22.1"]
+cu126 = ["torch>=2.7.1", "torchvision>=0.22.1"]
+cu129 = ["torch>=2.7.1", "torchvision>=0.22.1"]
+cu130 = ["torch>=2.7.1", "torchvision>=0.22.1"]
+
+# Console entry point: installed by `uv sync` / `pip install -e .`.
+# See docs/get-started/installation.md for setup instructions.
+[project.scripts]
+vexeed = "vexeed.app:app"
+
+# Links shown in the package metadata (e.g. on PyPI).
+[project.urls]
+Documentation = "https://fraunhofer-iais.github.io/vexeed/"
+Repository = "https://github.com/fraunhofer-iais/vexeed"
+
+# ------------------------------------------------------------------------------
+# Development-only dependencies (docs build, linting). Not required at runtime.
+# ------------------------------------------------------------------------------
+[dependency-groups]
+dev = [
+    "ruff>=0.14.5",
+    "zensical>=0.0.29",
+]
+
+# ------------------------------------------------------------------------------
+# uv: one PyTorch wheel index per build variant (see the extras above)
+# ------------------------------------------------------------------------------
+[tool.uv]
+conflicts = [
+    [{ extra = "cpu" }, { extra = "cu126" }, { extra = "cu129" }, { extra = "cu130" }],
+]
+
+[tool.uv.sources]
+torch = [
+    { index = "pytorch-cpu", extra = "cpu" },
+    { index = "pytorch-cu126", extra = "cu126" },
+    { index = "pytorch-cu129", extra = "cu129" },
+    { index = "pytorch-cu130", extra = "cu130" },
+]
+torchvision = [
+    { index = "pytorch-cpu", extra = "cpu" },
+    { index = "pytorch-cu126", extra = "cu126" },
+    { index = "pytorch-cu129", extra = "cu129" },
+    { index = "pytorch-cu130", extra = "cu130" },
+]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[[tool.uv.index]]
+name = "pytorch-cu126"
+url = "https://download.pytorch.org/whl/cu126"
+explicit = true
+
+[[tool.uv.index]]
+name = "pytorch-cu129"
+url = "https://download.pytorch.org/whl/cu129"
+explicit = true
+
+[[tool.uv.index]]
+name = "pytorch-cu130"
+url = "https://download.pytorch.org/whl/cu130"
+explicit = true
+
+# ------------------------------------------------------------------------------
+# Linting
+# ------------------------------------------------------------------------------
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I"]
+
+# ------------------------------------------------------------------------------
+# Tests (offline unit tests; run with `uv run --extra cpu pytest`)
+# ------------------------------------------------------------------------------
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+addopts = "-ra"
+filterwarnings = [
+    "ignore::DeprecationWarning",
+]
+
+# ------------------------------------------------------------------------------
+# Packaging: makes `vexeed` (see [project.scripts] above) installable.
+# ------------------------------------------------------------------------------
+[build-system]
+requires = ["uv_build>=0.12.7,<0.13"]
+build-backend = "uv_build"

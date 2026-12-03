@@ -1,0 +1,178 @@
+# Shared by fuzz-app and fuzz-debug: both tag the same image, so differing build
+# args would let the second build clobber the first one's image.
+name: vexeed
+
+x-app-build: &app-build
+  context: .
+  dockerfile: docker/app/Dockerfile
+  args:
+    # FUZZ_* on the outside because bash makes $UID readonly (see start.sh);
+    # UID/USERNAME on the inside to match the build args in docker/app/Dockerfile.
+    - UID=${FUZZ_UID}
+    - USERNAME=${FUZZ_USER}
+    - TORCH_VARIANT=${FUZZ_TORCH_VARIANT:-cpu}
+
+x-minio-build: &minio-build
+  context: docker/minio
+  dockerfile: Dockerfile
+  args:
+    - MINIO_VERSION=${MINIO_VERSION:-RELEASE.2025-09-07T16-13-09Z}
+
+services:
+  fuzz-db:
+    build:
+      context: .
+      dockerfile: docker/postgres/Dockerfile
+      args:
+        - POSTGRES_UID=${FUZZ_UID}
+        - POSTGRES_TAG=${POSTGRES_TAG:-16.2-alpine3.19}
+    image: fuzz-db:local
+    container_name: fuzz-db
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - ./data/db:/var/lib/postgresql/data
+    ports:
+      - "${POSTGRES_PORT:-5444}:${POSTGRES_PORT:-5444}"
+    networks:
+      - net
+    command: -p ${POSTGRES_PORT:-5444}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB} -p ${POSTGRES_PORT:-5444}"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+
+  fuzz-minio:
+    build: *minio-build
+    image: vexeed-minio:local
+    user: "${FUZZ_UID}"
+    container_name: fuzz-minio
+    environment:
+      MINIO_ROOT_USER: ${S3_USERID}
+      MINIO_ROOT_PASSWORD: ${S3_PASSWORD}
+    volumes:
+      - ./data/artifacts:/data
+    ports:
+      # Host-side ports only; in-container ports stay 9000/9001 so S3_HOST/S3_PORT
+      # are unaffected. Override if another local stack already owns these.
+      - "${MINIO_HOST_PORT:-9000}:9000"
+      - "${MINIO_CONSOLE_HOST_PORT:-9001}:9001"
+    networks:
+      - net
+    healthcheck:
+      test: ["CMD-SHELL", "mc --config-dir /tmp/mc alias set local http://localhost:9000 $$MINIO_ROOT_USER $$MINIO_ROOT_PASSWORD > /dev/null 2>&1 && mc --config-dir /tmp/mc ready local"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    command: server /data --address "0.0.0.0:9000" --console-address ":9001"
+
+  fuzz-minio-init:
+    build: *minio-build
+    image: vexeed-minio:local
+    container_name: fuzz-minio-init
+    depends_on:
+      fuzz-minio:
+        condition: service_healthy
+    networks:
+      - net
+    entrypoint: >
+      /bin/sh -c "
+        mc --config-dir /tmp/mc alias set local http://fuzz-minio:9000 ${S3_USERID} ${S3_PASSWORD} &&
+        mc --config-dir /tmp/mc mb --ignore-existing local/${S3_BUCKET:-artifacts}
+      "
+
+  fuzz-mlflow:
+    build:
+      context: .
+      dockerfile: docker/mlflow/Dockerfile
+      args:
+        - UID=${FUZZ_UID}
+        - MLFLOW_VERSION=${MLFLOW_VERSION:-2.11.3}
+    image: fuzz-mlflow:local
+    container_name: fuzz-mlflow
+    depends_on:
+      fuzz-db:
+        condition: service_healthy
+      fuzz-minio:
+        condition: service_healthy
+    environment:
+      MLFLOW_S3_ENDPOINT_URL: "http://fuzz-minio:9000"
+      AWS_ACCESS_KEY_ID: ${S3_USERID}
+      AWS_SECRET_ACCESS_KEY: ${S3_PASSWORD}
+    networks:
+      - net
+    ports:
+      - "${MLFLOW_PORT:-5005}:${MLFLOW_PORT:-5005}"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://0.0.0.0:${MLFLOW_PORT:-5005}"]
+      interval: 15s
+      timeout: 10s
+      retries: 20
+      start_period: 10s
+    command: >
+      mlflow server
+        --host 0.0.0.0
+        --port ${MLFLOW_PORT:-5005}
+        --backend-store-uri
+            postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@fuzz-db:${POSTGRES_PORT:-5444}/${POSTGRES_DB}
+        --artifacts-destination s3://${S3_BUCKET:-artifacts}
+
+  fuzz-app:
+    build: *app-build
+    image: fuzz-app:local
+    hostname: fuzz-app
+    container_name: fuzz-app
+    depends_on:
+      fuzz-mlflow:
+        condition: service_healthy
+      fuzz-db:
+        condition: service_started
+    volumes:
+      - .:/app                                     # live source mount
+      - /var/run/docker.sock:/var/run/docker.sock  # spawn model containers
+      - /dev/shm:/dev/shm                          # Arrow IPC with model containers
+      - /tmp:/tmp                                  # shared temp space
+      - ${READONLY_VOLUMES}                        # filled by start.sh from docker/readonly_volumes
+      - ./.vscode-server:/home/${FUZZ_USER}/.vscode-server
+    ports:
+      - "8501:8501"
+    # The container runs as a non-root user, so it needs group access to the
+    # mounted docker socket. start.sh probes the socket's in-container gid.
+    group_add:
+      - "${FUZZ_DOCKER_GID:-0}"
+    env_file: .env
+    environment:
+      MLFLOW_TRACKING_URI: "http://fuzz-mlflow:${MLFLOW_PORT:-5005}"
+      FUZZ_GPU: ${FUZZ_GPU:-auto}
+      # Keeps getpass.getuser() (src/container.py) and os.getenv("USERNAME")
+      # (src/logger.py) agreeing on the same 'fuzz-model-<user>' names.
+      USERNAME: ${FUZZ_USER}
+    networks:
+      - net
+    ${GPU_RESERVATION}
+
+  fuzz-debug:
+    build: *app-build
+    image: fuzz-app:local
+    container_name: fuzz-debug
+    depends_on:
+      - fuzz-app
+    volumes:
+      - .:/app:ro      # read-only: safe to attach debugger without mutating state
+      - /dev/shm:/dev/shm
+    env_file: .env
+    environment:
+      MLFLOW_TRACKING_URI: "http://fuzz-mlflow:${MLFLOW_PORT:-5005}"
+      USERNAME: ${FUZZ_USER}
+    command: sleep infinity
+    networks:
+      - net
+
+networks:
+  net:
+    name: vexeed_net

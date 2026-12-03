@@ -1,0 +1,149 @@
+[project]
+site_name = "Vexeed"
+site_description = "A tool for coverage-guided, mutation-based testing of machine-learning models."
+
+site_url = "https://fraunhofer-iais.github.io/vexeed/"
+repo_url = "https://github.com/fraunhofer-iais/vexeed"
+repo_name = "fraunhofer-iais/vexeed"
+
+nav = [
+  { "Home" = "index.md" },
+  { "About" = "about.md" },
+
+  { "Get Started" = [
+    { "Overview" = "get-started/" },
+    { "Installation" = "get-started/installation.md" },
+    { "Configuration" = "get-started/configuration.md" },
+    { "Running Your First Campaign" = "get-started/quickstart.md" },
+    { "Viewing Results" = "get-started/view_the_results.md" },
+    { "Exporting MLflow Runs" = "get-started/export_mlflow.md" },
+  ] },
+
+  { "Learn" = [
+    { "Core Concepts" = "concepts/core.md" },
+    { "Mutation Catalog" = "concepts/mutation_catalog.md" },
+    { "Coverage Metrics Explained" = "concepts/coverage_metrics.md" },
+    { "Fitness Functions Explained" = "concepts/fitness_functions.md" },
+
+    { "Tutorials" = [
+        { "Bring Your Own Dataset" = "tutorials/bring_your_own_dataset.md" },
+        { "Bring Your Own Model" = "tutorials/bring_your_own_model.md" },
+        { "Write a Custom Strategy" = "tutorials/custom_strategy.md" },
+      ]},
+
+    { "Glossary" = "concepts/glossary.md" },
+
+      
+  ] },
+
+  { "Architecture" = [
+    { "Overview" = [
+        { "Overview" = "architecture/index.md" },
+      ]},
+
+    { "Strategy System and Extensions" = "architecture/strategy_system.md" },
+
+    { "Fuzzing Engine" = [
+        { "The Fuzzing Loop" = "architecture/fuzzing_loop.md" },
+        { "Iteration State" = "architecture/iteration_state.md" },
+      ]},
+
+    { "Runtime & Storage" = [
+        { "Host and Container Communication" = "architecture/host_container_communication.md" },
+        { "Model Integration" = "architecture/model_integration.md" },
+        { "Storage Architecture" = "architecture/storage.md" },
+      ]},
+
+    { "Campaigns" = [
+        { "Overview" = "campaigns/index.md" },
+        { "Data Parsing" = "campaigns/data_parsing.md" },
+        { "Model Registration" = "campaigns/model_registration.md" },
+        { "Model Prediction" = "campaigns/model_prediction.md" },
+        { "Coverage-Guided Fuzzing" = "campaigns/model_fuzzing.md" },
+        { "Best-of-N Testing" = "campaigns/best_of_n.md" },
+      ]},
+  ] },
+
+  { "Dashboard" = [
+    { "Overview" = "streamlit-and-visualizations/" },
+
+    { "Investigating Results" = [
+        { "Seed Visualizer" = "streamlit-and-visualizations/seed_visualizer.md" },
+        { "SHAP Explanations" = "streamlit-and-visualizations/shap_explanations.md" },
+        { "Model Inference" = "streamlit-and-visualizations/model_inference.md" },
+      ]},
+
+    { "Monitoring & Browsing" = [
+        { "Model Coverages" = "streamlit-and-visualizations/model_coverages.md" },
+        { "Seed Pool Analysis" = "streamlit-and-visualizations/seed_pool_analysis.md" },
+        { "Stores Browser" = "streamlit-and-visualizations/stores_browser.md" },
+      ]},
+  ]},
+
+  { "Reference" = [
+    { "CLI Reference" = "reference/cli.md" },
+    { "Configuration Reference" = "reference/configuration_reference.md" },
+    { "MLflow Reference" = "reference/mlflow_reference.md" },
+    { "Environment Variables" = "reference/environment_variables.md" },
+    { "Troubleshooting & FAQ" = "reference/troubleshooting.md" },
+    { "Contributing" = "contributing.md" },
+  ] },
+]
+
+
+[project.validation]
+invalid_links = true
+invalid_link_anchors = true
+
+[project.theme]
+logo = "assets/logo.png"
+favicon = "assets/logo.png"
+# System fonts only: no requests to Google Fonts from the published site.
+font = false
+
+features = [
+  "announce.dismiss",
+  "content.code.annotate",
+  "content.code.copy",
+  "navigation.sections",
+  "content.tooltips",
+  "navigation.indexes",
+  "navigation.path",
+  "navigation.tabs",
+  "navigation.top",
+  "search.highlight",
+  "search.suggest",
+  "toc.follow",
+]
+
+# One fixed theme palette: no light/dark-mode switch.
+[[project.theme.palette]]
+scheme = "slate"
+primary = "green"
+accent = "green"
+
+[project.markdown_extensions]
+admonition = {}
+attr_list = {}
+footnotes = {}
+md_in_html = {}
+tables = {}
+
+zensical.extensions.glightbox = {}
+
+pymdownx.details = {}
+pymdownx.inlinehilite = {}
+pymdownx.superfences = {}
+
+pymdownx.emoji.emoji_index = "zensical.extensions.emoji.twemoji"
+pymdownx.emoji.emoji_generator = "zensical.extensions.emoji.to_svg"
+
+pymdownx.highlight.anchor_linenums = true
+pymdownx.highlight.line_spans = "__span"
+pymdownx.highlight.pygments_lang_class = true
+
+pymdownx.snippets.check_paths = true
+
+pymdownx.tabbed.alternate_style = true
+
+pymdownx.tasklist.custom_checkbox = true

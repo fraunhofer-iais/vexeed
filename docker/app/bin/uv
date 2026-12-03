@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+# uv wrapper for the app container: keeps the PyTorch build that start.sh chose.
+#
+# Torch comes from one of the mutually exclusive uv extras cpu|cu126|cu129|cu130
+# (see pyproject.toml). A bare `uv sync` / `uv run` / `uv add` would sync without
+# that extra and swap in the generic PyPI torch. This wrapper adds
+# `--extra "$FUZZ_TORCH_VARIANT"` (set in the image) so the usual commands just
+# work. Explicit --extra / --all-extras / --no-sync are left untouched.
+set -euo pipefail
+
+REAL_UV="${UV_REAL_BIN:-/usr/local/lib/uv/uv}"
+variant="${FUZZ_TORCH_VARIANT:-}"
+
+# True if any of the given arguments is one of the listed flags (or --flag=value).
+has_flag() {
+    local flags="$1"; shift
+    local arg
+    for arg in "$@"; do
+        for flag in $flags; do
+            [[ "$arg" == "$flag" || "$arg" == "$flag="* ]] && return 0
+        done
+    done
+    return 1
+}
+
+if [[ -n "$variant" && $# -gt 0 ]]; then
+    cmd="$1"; shift
+    case "$cmd" in
+        sync|run)
+            if ! has_flag "--extra --all-extras --no-sync" "$@"; then
+                exec "$REAL_UV" "$cmd" --extra "$variant" "$@"
+            fi
+            exec "$REAL_UV" "$cmd" "$@"
+            ;;
+        add|remove)
+            # Their own --extra means "extras of the added package", so only
+            # --no-sync opts out. Update pyproject.toml/uv.lock first, then sync
+            # with the machine's PyTorch build.
+            if ! has_flag "--no-sync" "$@"; then
+                "$REAL_UV" "$cmd" --no-sync "$@"
+                exec "$REAL_UV" sync --extra "$variant"
+            fi
+            exec "$REAL_UV" "$cmd" "$@"
+            ;;
+        *)
+            exec "$REAL_UV" "$cmd" "$@"
+            ;;
+    esac
+fi
+
+exec "$REAL_UV" "$@"

@@ -1,0 +1,11 @@
+*
+.*
+!uv.lock
+!pyproject.toml
+!uv.lock
+!project.freeze
+!.python-version
+!docker/splitgraph/init.sql
+!docker/app/bin/uv
+# insert any other files/folders to be sent to docker service here
+**/__pycache__
