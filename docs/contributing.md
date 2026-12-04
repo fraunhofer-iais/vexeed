@@ -10,6 +10,15 @@ than only running campaigns against it. It gives a map of the codebase and
 points to the rules that keep the fuzzing loop and strategy system
 consistent.
 
+## :material-source-pull: Workflow
+
+- Larger changes: open an [issue](https://github.com/fraunhofer-iais/vexeed/issues)
+  first. Small fixes can go straight to a pull request.
+- Work on a branch and open a pull request against `main`; reference the issue
+  with `Closes #123`.
+- Run the [tests](#validating-changes) before opening the pull request.
+- Pull requests need one approval and are squash-merged.
+
 ## :material-folder-outline: Repository layout
 
 ```text
