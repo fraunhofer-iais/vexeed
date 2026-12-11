@@ -15,6 +15,12 @@ defect candidates, tracked in MLflow and reviewed in a Streamlit dashboard.
 - [Quickstart](https://fraunhofer-iais.github.io/vexeed/get-started/quickstart/)
 - [Contributing](https://fraunhofer-iais.github.io/vexeed/contributing/)
 
+## Acknowledgement
+
+vexeed was developed at [Fraunhofer IAIS](https://www.iais.fraunhofer.de/).
+
+This work was supported by the Ministry of Economic Affairs, Industry, Climate Action and Energy of the State of North Rhine-Westphalia as part of the flagship project [ZERTIFIZIERTE KI](https://www.zertifizierte-ki.de/).
+
 ## License
 
 vexeed is licensed under the [Apache License 2.0](LICENSE).
